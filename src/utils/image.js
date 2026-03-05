@@ -1,3 +1,3 @@
 export default {
-  LOGO: 'https://tse4.mm.bing.net/th/id/OIP._rMiN4neclDygd20ZbR7ggHaEK?w=3840&h=2160&rs=1&pid=ImgDetMain&o=7&rm=3',
+  LOGO: 'https://scontent.fcgy2-2.fna.fbcdn.net/v/t39.30808-1/485370720_1091654172975889_7346440616091128480_n.jpg?stp=dst-jpg_s200x200_tt6&_nc_cat=101&ccb=1-7&_nc_sid=2d3e12&_nc_eui2=AeFemDha5pONjfEJOBqMZBJKEHtSBySQzLwQe1IHJJDMvBznaSyPcj6ypM8dwJ4Zoo-Ai4r7B_K24-KCqfJMO-VI&_nc_ohc=17SZl6czdsYQ7kNvwHbQoFj&_nc_oc=AdnUBPU5idBNy1mFrVtKgDTnvQIGHMdP4tD3zH5HcAtO-Gd_KLnkD1Vqw3nr05YK_XY&_nc_zt=24&_nc_ht=scontent.fcgy2-2.fna&_nc_gid=R8xWqfgAN5AviG7zlDeqIg&oh=00_AfuLGppcHll7zvr8a38uh6T5ezzSPzSib1eRK5A-AIEJbw&oe=699D9581',
 };
