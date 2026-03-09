@@ -30,19 +30,18 @@ const Login = () => {
 
         {/* Form */}
         <View style={styles.formContainer}>
-          <CustomTextInput
-            label={'Email Address'}
-            placeholder={'Email Address'}
-            value={val => setEmailAdd(val)}
-            containerStyle={styles.inputContainer}
-            labelStyle={styles.label}
-            textStyle={styles.inputText}
+          <CustomTextInput label={'Email Address'}
+          placeholder={'Email Address'}
+          value={emailAdd} onChangeText={setEmailAdd}
+          ontainerStyle={styles.inputContainer}
+          labelStyle={styles.label}
+          textStyle={styles.inputText}
           />
 
           <CustomTextInput
             label={'Password'}
             placeholder={'Password'}
-            value={val => setPassword(val)}
+            value={password} onChangeText={setPassword}
             containerStyle={styles.inputContainer}
             labelStyle={styles.label}
             textStyle={styles.inputText}
@@ -59,12 +58,10 @@ const Login = () => {
           label={'Login'}
           containerStyle={styles.loginButton}
           textStyle={styles.loginButtonText}
-          onPress={() => {
-            if (emailAdd === '' && password === '') {
-              Alert.alert('Incorrect Credentials', 'Please try again!');
-              return;
-            }
-          }}
+          onPress={() => { if (emailAdd === '' || password === '')
+            { Alert.alert('Missing Fields', 'Please enter email and password'); return; }
+
+          navigation.navigate(ROUTES.HOME); }}
         />
 
         {/* Continue With */}
