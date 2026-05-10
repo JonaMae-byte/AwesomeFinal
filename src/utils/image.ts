@@ -1,0 +1,3 @@
+export default {
+  LOGO: 'https://scontent.fcgy2-4.fna.fbcdn.net/v/t39.30808-6/485370720_1091654172975889_7346440616091128480_n.jpg?_nc_cat=101&ccb=1-7&_nc_sid=1d70fc&_nc_eui2=AeFemDha5pONjfEJOBqMZBJKEHtSBySQzLwQe1IHJJDMvBznaSyPcj6ypM8dwJ4Zoo-Ai4r7B_K24-KCqfJMO-VI&_nc_ohc=eCYSqaKVfiIQ7kNvwHxToVl&_nc_oc=Adp0uaTUXa9gLS_zWUecoHgDDgW8MIQ5950mutMzpztGmsecVPxwlQfq2VSirajcKTc&_nc_zt=23&_nc_ht=scontent.fcgy2-4.fna&_nc_gid=E7Y-IPttmQDohSYaIHNkDw&_nc_ss=7a32e&oh=00_Afyzh_UotlAqVXJTb9UrsujNcklZVdE3uCbu-dk_9wbgtg&oe=69CBC303',
+};
