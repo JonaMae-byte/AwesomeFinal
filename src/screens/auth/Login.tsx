@@ -26,7 +26,7 @@ const Login: React.FC = () => {
   const navigation = useNavigation();
   const dispatch: AppDispatch = useDispatch();
 
-  const { isLoading, isError } = useSelector((state: RootState) => state.auth);
+  const { isLoading, isError, errorMessage } = useSelector((state: RootState) => state.auth);
 
   const handleLogin = () => {
     if (username === '' || password === '') return;
@@ -109,7 +109,9 @@ const Login: React.FC = () => {
 
             {/* ERROR MESSAGE */}
             {isError && (
-              <Text style={styles.errorText}>⚠ Login failed. Check your credentials.</Text>
+              <Text style={styles.errorText}>
+                ⚠ {errorMessage ?? 'Login failed. Check your credentials.'}
+              </Text>
             )}
 
             {/* FORGOT PASSWORD */}

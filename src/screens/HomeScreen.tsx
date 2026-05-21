@@ -20,6 +20,7 @@ interface HeaderProps {
 }
 
 interface DashboardCardProps {
+  title?: string;
   onProfilePress: () => void;
 }
 
@@ -39,9 +40,9 @@ const Header: React.FC<HeaderProps> = ({ username }) => (
   </View>
 );
 
-const DashboardCard: React.FC<DashboardCardProps> = ({ onProfilePress }) => (
+const DashboardCard: React.FC<DashboardCardProps> = ({ title = 'Dashboard', onProfilePress }) => (
   <View style={styles.card}>
-    <Text style={styles.cardTitle}>Dashboard</Text>
+    <Text style={styles.cardTitle}>{title}</Text>
     <Text style={styles.cardSubtitle}>You're successfully logged in.</Text>
     <TouchableOpacity style={styles.profileButton} onPress={onProfilePress}>
       <Text style={styles.profileText}>Go to Profile</Text>
@@ -68,6 +69,13 @@ const HomeScreen: React.FC = () => {
   const navigation = useNavigation();
   const dispatch: AppDispatch = useDispatch();
   const { data } = useSelector((state: RootState) => state.auth);
+  const displayName = data?.user?.username ?? data?.username;
+  const redirectLabel =
+    data?.redirect === 'dashboard'
+      ? 'Admin dashboard'
+      : data?.redirect === 'staff'
+        ? 'Staff dashboard'
+        : 'Dashboard';
 
   const handleLogout = () => {
     dispatch(resetLogin());
@@ -75,9 +83,10 @@ const HomeScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <Header username={data?.username} />
+      <Header username={displayName} />
 
       <DashboardCard
+        title={redirectLabel}
         onProfilePress={() => navigation.navigate(ROUTES.PROFILE as never)}
       />
 

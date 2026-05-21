@@ -24,49 +24,95 @@ const COLORS = {
   textDark: '#1e293b',
   textLight: '#ffffff',
   error: '#ff4d4d',
+  success: '#16a34a',
 };
 
 const Register: React.FC = () => {
   const [username, setUsername] = useState<string>('');
+  const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [validationError, setValidationError] = useState<string | null>(null);
 
   const navigation = useNavigation();
   const dispatch: AppDispatch = useDispatch();
-  const { isLoading, isError, isSuccess } = useSelector(
-    (state: RootState) => (state.auth as any).register,
-  );
+  const registerState = useSelector((state: RootState) => state.auth.register);
+  const {
+    isLoading = false,
+    isError = false,
+    isSuccess = false,
+    errorMessage = null,
+    successMessage = null,
+  } = registerState ?? {};
 
   useEffect(() => {
-    if (isSuccess) {
+    dispatch(resetRegister());
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (!isSuccess) {
+      return;
+    }
+
+    const timer = setTimeout(() => {
       dispatch(resetRegister());
       navigation.navigate(ROUTES.LOGIN as never);
-    }
-  }, [isSuccess]);
+    }, 2000);
+
+    return () => clearTimeout(timer);
+  }, [isSuccess, dispatch, navigation]);
 
   const handleRegister = () => {
-    if (!username || !password) return;
-    dispatch(userRegister({ username, password }));
+    setValidationError(null);
+
+    if (!username.trim() || !email.trim() || !password) {
+      setValidationError('Username, email, and password are required.');
+      return;
+    }
+
+    if (username.trim().length < 3) {
+      setValidationError('Username must be at least 3 characters.');
+      return;
+    }
+
+    if (!email.includes('@')) {
+      setValidationError('Enter a valid email address.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setValidationError('Password must be at least 6 characters.');
+      return;
+    }
+
+    if (__DEV__) {
+      console.log('[Register] handleRegister pressed');
+    }
+
+    dispatch(
+      userRegister({
+        username: username.trim(),
+        email: email.trim(),
+        password,
+      }),
+    );
   };
+
+  const displayError = validationError ?? errorMessage;
 
   return (
     <KeyboardAvoidingView
       style={styles.container}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.scrollContainer}>
-        {/* HEADER */}
+      <ScrollView contentContainerStyle={styles.scrollContainer} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <Text style={styles.title}>Create Account</Text>
-          <Text style={styles.subtitle}>
-            Sign up to get started with our app
-          </Text>
+          <Text style={styles.subtitle}>Sign up to get started with our app</Text>
         </View>
 
-        {/* FORM CARD */}
         <View style={styles.card}>
           <Text style={styles.formTitle}>Register</Text>
 
-          {/* USERNAME */}
           <View style={styles.inputWrapper}>
             <Text style={styles.label}>Username</Text>
             <TextInput
@@ -79,12 +125,24 @@ const Register: React.FC = () => {
             />
           </View>
 
-          {/* PASSWORD */}
+          <View style={styles.inputWrapper}>
+            <Text style={styles.label}>Email</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter email"
+              placeholderTextColor="#888"
+              value={email}
+              onChangeText={setEmail}
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+          </View>
+
           <View style={styles.inputWrapper}>
             <Text style={styles.label}>Password</Text>
             <TextInput
-              style={[styles.input, isError && styles.inputError]}
-              placeholder="Enter password"
+              style={[styles.input, displayError && styles.inputError]}
+              placeholder="Enter password (min 6 characters)"
               placeholderTextColor="#888"
               value={password}
               onChangeText={setPassword}
@@ -92,22 +150,24 @@ const Register: React.FC = () => {
             />
           </View>
 
-          {isError && (
-            <Text style={styles.errorText}>Registration failed. Try again.</Text>
+          {isSuccess && successMessage && (
+            <Text style={styles.successText}>✓ {successMessage}</Text>
           )}
 
-          {/* REGISTER BUTTON */}
+          {displayError && !isSuccess && (
+            <Text style={styles.errorText}>⚠ {displayError}</Text>
+          )}
+
           <TouchableOpacity
-            style={styles.button}
+            style={[styles.button, isLoading && styles.buttonDisabled]}
             onPress={handleRegister}
-            disabled={isLoading}
+            disabled={isLoading || isSuccess}
           >
             <Text style={styles.buttonText}>
-              {isLoading ? 'Registering...' : 'Register'}
+              {isLoading ? 'Registering...' : isSuccess ? 'Success!' : 'Register'}
             </Text>
           </TouchableOpacity>
 
-          {/* LOGIN LINK */}
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>Already have an account? </Text>
             <TouchableOpacity onPress={() => navigation.navigate(ROUTES.LOGIN)}>
@@ -154,7 +214,8 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: COLORS.error },
 
-  errorText: { color: COLORS.error, fontSize: 12, marginTop: -10, marginBottom: 10 },
+  errorText: { color: COLORS.error, fontSize: 13, marginBottom: 10 },
+  successText: { color: COLORS.success, fontSize: 13, marginBottom: 10 },
 
   button: {
     backgroundColor: COLORS.secondary,
@@ -164,6 +225,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 10,
   },
+  buttonDisabled: { opacity: 0.7 },
   buttonText: { color: COLORS.textLight, fontSize: 16, fontWeight: 'bold' },
 
   footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },

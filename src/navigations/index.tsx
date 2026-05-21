@@ -9,7 +9,7 @@ import MainNav from './MainNav';
 const AppNavigator: React.FC = () => {
   const isDarkMode = useColorScheme() === 'dark';
   const { data } = useSelector((state: RootState) => state.auth);
-  const isLoggedIn = !!data;
+  const isLoggedIn = !!(data?.token);
 
   useEffect(() => {
     if (Platform.OS === 'android') {
