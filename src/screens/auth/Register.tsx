@@ -8,11 +8,14 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Linking,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { ROUTES } from '../../utils';
-import { userRegister, resetRegister } from '../../app/reducers/auth';
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import { userGoogleLogin, userRegister, resetRegister } from '../../app/reducers/auth';
+import { API_BASE_URL } from '../../config/api';
 import { RootState, AppDispatch } from '../../store';
 
 const COLORS = {
@@ -36,30 +39,46 @@ const Register: React.FC = () => {
   const navigation = useNavigation();
   const dispatch: AppDispatch = useDispatch();
   const registerState = useSelector((state: RootState) => state.auth.register);
+  const authLoading = useSelector((state: RootState) => state.auth.isLoading);
   const {
     isLoading = false,
     isError = false,
     isSuccess = false,
     errorMessage = null,
     successMessage = null,
+    emailSent = true,
+    verificationUrl = null,
   } = registerState ?? {};
 
   useEffect(() => {
     dispatch(resetRegister());
   }, [dispatch]);
 
+  const needsManualVerification = isSuccess && emailSent === false && !!verificationUrl;
+
+  const goToLogin = () => {
+    dispatch(resetRegister());
+    navigation.navigate(ROUTES.LOGIN as never);
+  };
+
+  const openVerificationLink = () => {
+    if (verificationUrl) {
+      void Linking.openURL(verificationUrl);
+    }
+  };
+
+  // Only auto-redirect when email was sent; otherwise user must open the verify link first.
   useEffect(() => {
-    if (!isSuccess) {
+    if (!isSuccess || needsManualVerification) {
       return;
     }
 
     const timer = setTimeout(() => {
-      dispatch(resetRegister());
-      navigation.navigate(ROUTES.LOGIN as never);
-    }, 2000);
+      goToLogin();
+    }, 3000);
 
     return () => clearTimeout(timer);
-  }, [isSuccess, dispatch, navigation]);
+  }, [isSuccess, needsManualVerification, dispatch, navigation]);
 
   const handleRegister = () => {
     setValidationError(null);
@@ -97,7 +116,13 @@ const Register: React.FC = () => {
     );
   };
 
+  const handleGoogleSignUp = () => {
+    if (isLoading || authLoading) return;
+    dispatch(userGoogleLogin());
+  };
+
   const displayError = validationError ?? errorMessage;
+  const busy = isLoading || authLoading;
 
   return (
     <KeyboardAvoidingView
@@ -112,6 +137,10 @@ const Register: React.FC = () => {
 
         <View style={styles.card}>
           <Text style={styles.formTitle}>Register</Text>
+
+          {__DEV__ ? (
+            <Text style={styles.apiHint}>API: {API_BASE_URL}</Text>
+          ) : null}
 
           <View style={styles.inputWrapper}>
             <Text style={styles.label}>Username</Text>
@@ -158,15 +187,45 @@ const Register: React.FC = () => {
             <Text style={styles.errorText}>⚠ {displayError}</Text>
           )}
 
-          <TouchableOpacity
-            style={[styles.button, isLoading && styles.buttonDisabled]}
-            onPress={handleRegister}
-            disabled={isLoading || isSuccess}
-          >
-            <Text style={styles.buttonText}>
-              {isLoading ? 'Registering...' : isSuccess ? 'Success!' : 'Register'}
-            </Text>
-          </TouchableOpacity>
+          {needsManualVerification ? (
+            <>
+              <TouchableOpacity style={styles.verifyLinkButtonPrimary} onPress={openVerificationLink}>
+                <Text style={styles.verifyLinkTextPrimary}>1. Tap to verify email in browser</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.continueButton} onPress={goToLogin}>
+                <Text style={styles.continueButtonText}>2. Then go to Sign In</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <TouchableOpacity
+              style={[styles.button, busy && styles.buttonDisabled]}
+              onPress={handleRegister}
+              disabled={busy || isSuccess}
+            >
+              <Text style={styles.buttonText}>
+                {isLoading ? 'Registering...' : isSuccess ? 'Success!' : 'Register'}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {isSuccess && !needsManualVerification ? (
+            <TouchableOpacity style={styles.continueButton} onPress={goToLogin}>
+              <Text style={styles.continueButtonText}>Continue to Sign In</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <View style={styles.orRow}>
+            <View style={styles.orLine} />
+            <Text style={styles.orText}>or</Text>
+            <View style={styles.orLine} />
+          </View>
+
+          <GoogleSignInButton
+            onPress={handleGoogleSignUp}
+            loading={authLoading}
+            disabled={busy || isSuccess}
+            variant="register"
+          />
 
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>Already have an account? </Text>
@@ -200,6 +259,12 @@ const styles = StyleSheet.create({
   },
 
   formTitle: { fontSize: 22, fontWeight: 'bold', color: COLORS.textDark, marginBottom: 20 },
+  apiHint: {
+    fontSize: 11,
+    color: '#64748b',
+    marginBottom: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
 
   inputWrapper: { marginBottom: 18 },
   label: { fontSize: 14, color: '#475569', marginBottom: 6 },
@@ -216,6 +281,28 @@ const styles = StyleSheet.create({
 
   errorText: { color: COLORS.error, fontSize: 13, marginBottom: 10 },
   successText: { color: COLORS.success, fontSize: 13, marginBottom: 10 },
+  verifyLinkButtonPrimary: {
+    backgroundColor: '#0369a1',
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 12,
+    marginTop: 8,
+  },
+  verifyLinkTextPrimary: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  continueButton: {
+    backgroundColor: COLORS.secondary,
+    height: 50,
+    borderRadius: 12,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  continueButtonText: { color: COLORS.textLight, fontSize: 16, fontWeight: 'bold' },
 
   button: {
     backgroundColor: COLORS.secondary,
@@ -231,6 +318,9 @@ const styles = StyleSheet.create({
   footerRow: { flexDirection: 'row', justifyContent: 'center', marginTop: 20 },
   footerText: { color: '#64748b', fontSize: 14 },
   footerLink: { color: COLORS.primary, fontWeight: 'bold', fontSize: 14 },
+  orRow: { flexDirection: 'row', alignItems: 'center', marginVertical: 16 },
+  orLine: { flex: 1, height: 1, backgroundColor: '#e2e8f0' },
+  orText: { marginHorizontal: 10, color: '#94a3b8', fontSize: 12 },
 });
 
 export default Register;

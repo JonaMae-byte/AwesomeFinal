@@ -23,7 +23,7 @@ const rootPersistConfig = {
 const authPersistConfig = {
   key: 'auth',
   storage: AsyncStorage,
-  blacklist: [],
+  whitelist: ['data'],
 };
 
 const rootReducer = combineReducers({

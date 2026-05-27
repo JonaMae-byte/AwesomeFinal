@@ -1,4 +1,4 @@
- {
+{
   "name": "awesome",
   "version": "0.0.1",
   "private": true,
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^1.24.0",
+    "@react-native-google-signin/google-signin": "^16.1.2",
     "@react-native/new-app-screen": "0.83.1",
     "@react-navigation/native": "^7.1.28",
     "@react-navigation/stack": "^7.7.1",

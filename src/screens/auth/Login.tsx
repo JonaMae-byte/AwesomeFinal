@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,10 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 import { ROUTES } from '../../utils';
-import { userLogin } from '../../app/reducers/auth';
+import { API_BASE_URL } from '../../config/api';
+import { pingApiHealth } from '../../app/api/health';
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import { clearLoginPending, userGoogleLogin, userLogin } from '../../app/reducers/auth';
 import { RootState, AppDispatch } from '../../store';
 
 const LOGO_URI = 'https://scontent.fcgy2-2.fna.fbcdn.net/v/t39.30808-1/485370720_1091654172975889_7346440616091128480_n.jpg?stp=dst-jpg_s200x200_tt6&_nc_cat=101&ccb=1-7&_nc_sid=2d3e12&_nc_eui2=AeFemDha5pONjfEJOBqMZBJKEHtSBySQzLwQe1IHJJDMvBznaSyPcj6ypM8dwJ4Zoo-Ai4r7B_K24-KCqfJMO-VI&_nc_ohc=17SZl6czdsYQ7kNvwHbQoFj&_nc_oc=AdnUBPU5idBNy1mFrVtKgDTnvQIGHMdP4tD3zH5HcAtO-Gd_KLnkD1Vqw3nr05YK_XY&_nc_zt=24&_nc_ht=scontent.fcgy2-2.fna&_nc_gid=R8xWqfgAN5AviG7zlDeqIg&oh=00_AfuLGppcHll7zvr8a38uh6T5ezzSPzSib1eRK5A-AIEJbw&oe=699D9581';
@@ -22,15 +25,48 @@ const LOGO_URI = 'https://scontent.fcgy2-2.fna.fbcdn.net/v/t39.30808-1/485370720
 const Login: React.FC = () => {
   const [username, setUsername] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [serverHint, setServerHint] = useState<string | null>(null);
 
   const navigation = useNavigation();
   const dispatch: AppDispatch = useDispatch();
 
-  const { isLoading, isError, errorMessage } = useSelector((state: RootState) => state.auth);
+  const { isLoading, isError, errorMessage, data } = useSelector((state: RootState) => state.auth);
+  const busy = isLoading;
+
+  // Clear stuck loading from persisted state or interrupted login
+  useEffect(() => {
+    if (!data?.token) {
+      dispatch(clearLoginPending());
+    }
+  }, [dispatch, data?.token]);
+
+  useEffect(() => {
+    let cancelled = false;
+    pingApiHealth().then((hint) => {
+      if (!cancelled) {
+        setServerHint(hint);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const displayError = isError ? errorMessage : serverHint;
 
   const handleLogin = () => {
-    if (username === '' || password === '') return;
-    dispatch(userLogin({ username, password }));
+    if (busy) return;
+    if (username.trim() === '' || password === '') {
+      return;
+    }
+    dispatch(clearLoginPending());
+    dispatch(userLogin({ username: username.trim(), password }));
+  };
+
+  const handleGoogleLogin = () => {
+    if (busy) return;
+    dispatch(clearLoginPending());
+    dispatch(userGoogleLogin());
   };
 
   return (
@@ -79,6 +115,16 @@ const Login: React.FC = () => {
 
             <View style={styles.dividerLine} />
 
+            {__DEV__ ? (
+              <Text style={styles.apiHint}>API: {API_BASE_URL}</Text>
+            ) : null}
+
+            {displayError ? (
+              <View style={styles.serverBanner}>
+                <Text style={styles.serverBannerText}>⚠ {displayError}</Text>
+              </View>
+            ) : null}
+
             {/* USERNAME */}
             <Text style={styles.label}>USERNAME</Text>
             <View style={styles.inputContainer}>
@@ -107,12 +153,10 @@ const Login: React.FC = () => {
               />
             </View>
 
-            {/* ERROR MESSAGE */}
-            {isError && (
-              <Text style={styles.errorText}>
-                ⚠ {errorMessage ?? 'Login failed. Check your credentials.'}
-              </Text>
-            )}
+            {/* LOGIN ERROR (credentials / verification) */}
+            {isError && errorMessage ? (
+              <Text style={styles.errorText}>⚠ {errorMessage}</Text>
+            ) : null}
 
             {/* FORGOT PASSWORD */}
             <TouchableOpacity style={styles.forgotContainer}>
@@ -121,13 +165,12 @@ const Login: React.FC = () => {
 
             {/* LOGIN BUTTON */}
             <TouchableOpacity
-              style={[styles.loginButton, isLoading && styles.loginButtonDisabled]}
+              style={[styles.loginButton, busy && styles.loginButtonDisabled]}
               onPress={handleLogin}
-              disabled={isLoading}
+              disabled={busy}
+              activeOpacity={0.85}
             >
-              <Text style={styles.loginButtonText}>
-                {isLoading ? 'Signing in...' : 'LOGIN'}
-              </Text>
+              <Text style={styles.loginButtonText}>{busy ? 'Signing in...' : 'LOGIN'}</Text>
             </TouchableOpacity>
 
             {/* DIVIDER */}
@@ -136,6 +179,8 @@ const Login: React.FC = () => {
               <Text style={styles.dividerText}>or</Text>
               <View style={styles.dividerLine} />
             </View>
+
+            <GoogleSignInButton onPress={handleGoogleLogin} loading={busy} disabled={busy} />
 
             {/* REGISTER LINK */}
             <View style={styles.registerContainer}>
@@ -302,10 +347,29 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
   },
 
+  apiHint: {
+    fontSize: 11,
+    color: '#64748b',
+    marginBottom: 10,
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  serverBanner: {
+    backgroundColor: '#fef2f2',
+    borderWidth: 1,
+    borderColor: '#fecaca',
+    borderRadius: 10,
+    padding: 12,
+    marginBottom: 14,
+  },
+  serverBannerText: {
+    color: '#b91c1c',
+    fontSize: 12,
+    lineHeight: 18,
+  },
   errorText: {
     color: '#ef4444',
     fontSize: 12,
-    fontStyle: 'italic',
+    lineHeight: 18,
     marginBottom: 8,
   },
 

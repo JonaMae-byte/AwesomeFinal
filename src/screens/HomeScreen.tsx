@@ -12,7 +12,7 @@ import { useNavigation } from '@react-navigation/native';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { ROUTES } from '../utils';
-import { resetLogin } from '../app/reducers/auth';
+import { logoutUser } from '../app/reducers/auth';
 import { RootState, AppDispatch } from '../store';
 
 interface HeaderProps {
@@ -78,7 +78,7 @@ const HomeScreen: React.FC = () => {
         : 'Dashboard';
 
   const handleLogout = () => {
-    dispatch(resetLogin());
+    dispatch(logoutUser());
   };
 
   return (

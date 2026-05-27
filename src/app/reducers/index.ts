@@ -15,7 +15,8 @@ const rootPersistConfig = {
 const authPersistConfig = {
   key: 'auth',
   storage: AsyncStorage,
-  blacklist: [],
+  // Only persist session — never persist isLoading (stuck "Signing in..." after reload)
+  whitelist: ['data'],
 };
 
 const rootReducer = combineReducers({

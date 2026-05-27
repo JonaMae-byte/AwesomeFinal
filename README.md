@@ -82,9 +82,27 @@ You've successfully run and modified your React Native App. :partying_face:
 - If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
 - If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
 
+# JMB Prints backend (Symfony on Railway)
+
+This app connects to the Symfony API — **not** MySQL directly.
+
+| Setting | Value |
+|---------|--------|
+| API base URL | `src/config/api.ts` → `RAILWAY_API_URL` |
+| Production | `https://jmbprintsf-production.up.railway.app/api` |
+| Dev on phone | Keep `API_ENV = 'railway'` in `api.ts` |
+
+Register, login, catalog, checkout, and order tracking all use `/api/*` routes on that host.
+
+**Railway:** ensure the **JmbPrintsF** service has `DATABASE_URL` linked to **MySQL**, and migrations are applied (`orders` table — see `../test/docs/railway-database.md` in the Symfony repo).
+
+**Local backend:** set `API_ENV` to `'local'` and put your PC’s Wi‑Fi IP in `LOCAL_API_URL` (port `8000`).
+
 # Troubleshooting
 
 If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+
+**Cannot register / API errors on phone:** usually wrong `DATABASE_URL` on Railway or backend not deployed — not a React Native bug. In dev, Login/Register screens show the active API URL.
 
 # Learn More
 

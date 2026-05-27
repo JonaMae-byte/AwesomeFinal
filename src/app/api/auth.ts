@@ -1,4 +1,6 @@
-import { API_BASE_URL } from '../../config/api';
+import { API_BASE_URL, apiReachabilityHint } from '../../config/api';
+import { getApiErrorMessage } from './client';
+import { parseJsonBody } from './http';
 
 const options = {
   headers: {
@@ -6,6 +8,9 @@ const options = {
     'Content-Type': 'application/json',
   },
 };
+
+export type UserRole = 'user' | 'admin' | 'staff';
+export type LoginRedirect = 'ordering' | 'dashboard' | 'staff';
 
 interface LoginParams {
   username: string;
@@ -16,86 +21,16 @@ export interface LoginUser {
   username: string;
   email: string | null;
   roles: string[];
+  role: UserRole;
   verified: boolean;
 }
 
 export interface LoginResponse {
   success: boolean;
   token: string;
+  role: UserRole;
   user: LoginUser;
-  redirect: 'dashboard' | 'staff' | 'home';
-}
-
-function getApiErrorMessage(
-  data: Record<string, unknown>,
-  status: number,
-  fallback = 'Request failed',
-): string {
-  if (typeof data.message === 'string' && data.message) {
-    return data.message;
-  }
-  if (typeof data.error === 'string' && data.error) {
-    return data.error;
-  }
-  if (typeof data.detail === 'string' && data.detail) {
-    return data.detail;
-  }
-  if (Array.isArray(data.errors) && data.errors.length > 0) {
-    return data.errors.map(String).join(', ');
-  }
-  if (status === 401) {
-    return 'Invalid credentials.';
-  }
-  if (status === 403) {
-    return 'Access denied. Verify your email or check account status.';
-  }
-  return fallback;
-}
-
-function tryParseJsonObject(raw: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
-/** Parses JSON even when Symfony dev mode prepends warnings or appends HTML after the payload. */
-function parseJsonBody(text: string, status: number): Record<string, unknown> {
-  const trimmed = text.trim().replace(/^\uFEFF/, '');
-  if ('' === trimmed) {
-    throw new Error(`Server returned an empty response (${status}).`);
-  }
-
-  const direct = tryParseJsonObject(trimmed);
-  if (direct) {
-    return direct;
-  }
-
-  const start = trimmed.indexOf('{');
-  const end = trimmed.lastIndexOf('}');
-  if (start >= 0 && end > start) {
-    const extracted = tryParseJsonObject(trimmed.slice(start, end + 1));
-    if (extracted) {
-      return extracted;
-    }
-  }
-
-  if (trimmed.startsWith('<') && start < 0) {
-    throw new Error(
-      'Server returned HTML instead of JSON. Check API_BASE_URL ends with /api and Symfony is running on your PC IP.',
-    );
-  }
-
-  if (__DEV__) {
-    console.warn('[parseJsonBody] could not parse body:', trimmed.slice(0, 400));
-  }
-
-  throw new Error(`Server returned an invalid response (${status}).`);
+  redirect: LoginRedirect;
 }
 
 function isRegisterSuccess(
@@ -114,22 +49,86 @@ function isRegisterSuccess(
   return false;
 }
 
+function normalizeRole(value: unknown, roles: string[]): UserRole {
+  if (value === 'admin' || value === 'staff' || value === 'user') {
+    return value;
+  }
+  if (roles.includes('ROLE_ADMIN')) {
+    return 'admin';
+  }
+  if (roles.includes('ROLE_STAFF')) {
+    return 'staff';
+  }
+  return 'user';
+}
+
+function normalizeRedirect(value: unknown, role: UserRole): LoginRedirect {
+  if (value === 'ordering' || value === 'dashboard' || value === 'staff') {
+    return value;
+  }
+  if (role === 'admin') {
+    return 'dashboard';
+  }
+  if (role === 'staff') {
+    return 'staff';
+  }
+  return 'ordering';
+}
+
+/** First Symfony request on Windows can be slow; allow enough time before failing */
+const LOGIN_TIMEOUT_MS = 90000;
+
+async function fetchWithTimeout(url: string, init: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (e) {
+    if (e instanceof Error && e.name === 'AbortError') {
+      throw new Error(`Login timed out. ${apiReachabilityHint()}`);
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function authLogout(token: string): Promise<void> {
+  try {
+    await fetch(`${API_BASE_URL.replace(/\/$/, '')}/logout`, {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+  } catch {
+    // Local session is cleared even if the server call fails.
+  }
+}
+
 export async function authLogin({ username, password }: LoginParams): Promise<LoginResponse> {
   const loginUrl = `${API_BASE_URL.replace(/\/$/, '')}/login`;
 
   let response: Response;
 
   try {
-    response = await fetch(loginUrl, {
-      method: 'POST',
-      ...options,
-      body: JSON.stringify({ username, password }),
-      redirect: 'manual',
-    });
-  } catch {
-    throw new Error(
-      'Cannot reach the server. Confirm Symfony is running (symfony server:start --listen-ip=0.0.0.0), API_BASE_URL uses your Wi‑Fi IP, and port 8000 is allowed in the firewall.',
+    response = await fetchWithTimeout(
+      loginUrl,
+      {
+        method: 'POST',
+        headers: options.headers,
+        body: JSON.stringify({ username, password }),
+        redirect: 'manual',
+      } as RequestInit,
+      LOGIN_TIMEOUT_MS,
     );
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('timed out')) {
+      throw e;
+    }
+    throw new Error(apiReachabilityHint());
   }
 
   if (response.status === 301 || response.status === 302) {
@@ -141,31 +140,87 @@ export async function authLogin({ username, password }: LoginParams): Promise<Lo
   const text = await response.text();
   const data = parseJsonBody(text, response.status);
 
+  if (data.success === false) {
+    throw new Error(getApiErrorMessage(data, response.status, 'Login failed'));
+  }
+
   if (response.ok) {
-    const token = typeof data.token === 'string' ? data.token : '';
-    if (!token) {
-      throw new Error('Login succeeded but no token was returned.');
-    }
-
-    const user = data.user as LoginUser | undefined;
-    if (!user || typeof user.username !== 'string') {
-      throw new Error('Login succeeded but user data is missing.');
-    }
-
-    const redirect =
-      data.redirect === 'dashboard' || data.redirect === 'staff' || data.redirect === 'home'
-        ? data.redirect
-        : 'home';
-
-    return {
-      success: true,
-      token,
-      user,
-      redirect,
-    };
+    return parseLoginResponse(data, response.status);
   }
 
   throw new Error(getApiErrorMessage(data, response.status, 'Login failed'));
+}
+
+function parseLoginResponse(data: Record<string, unknown>, status: number): LoginResponse {
+  const token = typeof data.token === 'string' ? data.token : '';
+  if (!token) {
+    throw new Error(
+      getApiErrorMessage(data, status, 'Login succeeded but no token was returned.'),
+    );
+  }
+
+  const rawUser = data.user as Record<string, unknown> | undefined;
+  if (!rawUser || typeof rawUser.username !== 'string') {
+    throw new Error('Login succeeded but user data is missing.');
+  }
+
+  const roles = Array.isArray(rawUser.roles)
+    ? rawUser.roles.map(String)
+    : Array.isArray(data.roles)
+      ? (data.roles as unknown[]).map(String)
+      : [];
+
+  const role = normalizeRole(rawUser.role ?? data.role, roles);
+  const redirect = normalizeRedirect(data.redirect, role);
+
+  return {
+    success: true,
+    token,
+    role,
+    redirect,
+    user: {
+      username: rawUser.username,
+      email: typeof rawUser.email === 'string' ? rawUser.email : null,
+      roles,
+      role,
+      verified: rawUser.verified === true,
+    },
+  };
+}
+
+export async function authGoogleLogin(idToken: string): Promise<LoginResponse> {
+  const url = `${API_BASE_URL.replace(/\/$/, '')}/auth/google`;
+
+  let response: Response;
+  try {
+    response = await fetchWithTimeout(
+      url,
+      {
+        method: 'POST',
+        headers: options.headers,
+        body: JSON.stringify({ idToken }),
+      },
+      LOGIN_TIMEOUT_MS,
+    );
+  } catch (e) {
+    if (e instanceof Error && e.message.includes('timed out')) {
+      throw e;
+    }
+    throw new Error(apiReachabilityHint());
+  }
+
+  const text = await response.text();
+  const data = parseJsonBody(text, response.status);
+
+  if (data.success === false) {
+    throw new Error(getApiErrorMessage(data, response.status, 'Google sign-in failed'));
+  }
+
+  if (response.ok) {
+    return parseLoginResponse(data, response.status);
+  }
+
+  throw new Error(getApiErrorMessage(data, response.status, 'Google sign-in failed'));
 }
 
 export interface RegisterParams {
@@ -177,6 +232,9 @@ export interface RegisterParams {
 export interface RegisterResponse {
   success: boolean;
   message: string;
+  emailSent?: boolean;
+  /** Present when email could not be sent — open in browser to verify */
+  verificationUrl?: string;
   user?: {
     id: number;
     username: string;
@@ -209,9 +267,7 @@ export async function authRegister({
     if (__DEV__) {
       console.log('[authRegister] network error', error);
     }
-    throw new Error(
-      'Cannot reach the server. Confirm Symfony is running (symfony server:start --listen-ip=0.0.0.0), API_BASE_URL uses your Wi‑Fi IP, and port 8000 is allowed in the firewall.',
-    );
+    throw new Error(apiReachabilityHint());
   }
 
   const text = await response.text();
@@ -228,9 +284,34 @@ export async function authRegister({
         typeof data.message === 'string'
           ? data.message
           : 'Registration successful. Please check your email to verify your account.',
+      emailSent: data.emailSent === true,
+      verificationUrl:
+        typeof data.verificationUrl === 'string' ? data.verificationUrl : undefined,
       user: data.user as RegisterResponse['user'],
     };
   }
 
   throw new Error(getApiErrorMessage(data, response.status, 'Registration failed'));
+}
+
+export async function authResendVerificationEmail(email: string): Promise<{ success: boolean; message: string }> {
+  const url = `${API_BASE_URL.replace(/\/$/, '')}/resend-verification-email`;
+
+  const response = await fetch(url, {
+    method: 'POST',
+    ...options,
+    body: JSON.stringify({ email: email.trim() }),
+  });
+
+  const text = await response.text();
+  const data = parseJsonBody(text, response.status);
+
+  if (response.ok && data.success !== false) {
+    return {
+      success: true,
+      message: typeof data.message === 'string' ? data.message : 'Verification email sent.',
+    };
+  }
+
+  throw new Error(getApiErrorMessage(data, response.status, 'Could not resend verification email'));
 }
